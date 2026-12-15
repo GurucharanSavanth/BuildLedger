@@ -25,3 +25,14 @@ No prices, statutory charges, density assumptions or automatic historical classi
 - Improve readable type, touch targets, mobile filters and financial previews; refresh the offline asset cache.
 - Keep zero-value invoice lines out of rounding remainder allocations. Original bill/payment amounts are unchanged; historical derived category allocations can shift by the rounding remainder where a free last line previously received it.
 - Replace repeated financial-validation settlement scans with exact per-call indexed totals while retaining recipient, reference, overpayment and overflow checks.
+
+## Visual refresh (unreleased)
+
+- Monthly chart shows recorded cost and cash paid side by side on one scale, with a legend and a latest-month readout; a cost-over-time line against the budget appears on the budget card once there are two months of bills. Both use exact integer paise (`monthlyCostAndCash` in `finance.js`).
+- New colour-vision-safe chart palette. Ranked bars use one colour; the donut keeps distinct colours with a neutral "Other".
+- Navigation uses SVG icons (filled when active) instead of unicode glyphs; the logo now matches the native brick-roof mark, with a separate opaque maskable icon for installed apps.
+- Focus outline raised to a 3:1 contrast colour.
+- Fixed before release: the maskable icon is listed in the service worker precache, which would have failed to install if either server returned 404 for it. Both static allow-lists now include it, and `tests/precache-assets.test.mjs` guards every precached asset.
+- Earlier local hardening is committed separately: defensive cookie and URL parsing, a ten-second health-probe cache, text-only record identifiers, a shared BroadcastChannel, and contract edits that refuse to rescale instalments silently.
+- Verification: Node 24.21.0 `npm test` equivalent passed 186/186. The Selenium browser journeys were not run; they select navigation by `data-nav`, which is unchanged.
+- Not changed, from the audit: orphan-upload cleanup selecting before its transaction begins, search cost in `activity_search`, drill-down by substring and the aggregated "Other" segment, per-month selectable bars, and focus loss when the explorer view changes.
