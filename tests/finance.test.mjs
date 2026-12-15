@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {paise,lineTotal,billTotal,emptyState,verifyState,dueForBill,availableForPayment,dueForPlan,breakdown,breakdownDetailed,monthlyTotals,summary,proportional,displayMoney,inputMoney,eventList,checkNewPayment} from '../finance.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {changeEntry,paise,lineTotal,billTotal,emptyState,verifyState,dueForBill,availableForPayment,dueForPlan,breakdown,breakdownDetailed,monthlyTotals,summary,proportional,displayMoney,inputMoney,eventList,checkNewPayment} from '../finance.js';
 
 test('linked instalments require the contract supplier at every state validation boundary',()=>{
  const state=emptyState();state.contracts=[{id:'agreement',vendor:' Supplier A ',amount:12345}];
@@ -111,4 +111,23 @@ test('payment review guards reject bill mismatch, overpayment and cancelled plan
  assert.throws(()=>checkNewPayment(s,{vendor:'Supplier',amount:50,planId:'plan'}),/cancelled instalment/);
  assert.throws(()=>checkNewPayment(s,{vendor:'Supplier',amount:50},{billId:'b',amount:0}),/valid allocation amount/);
  assert.doesNotThrow(()=>checkNewPayment(s,{vendor:' Supplier ',amount:50},{billId:'b',amount:50}));
+});
+
+test('editing a contract with an incomplete schedule leaves its remaining instalments unchanged',()=>{
+ const s=emptyState();s.contracts.push({id:'c1',vendor:'V',title:'Roof',amount:100000,scheduleComplete:true,date:'2026-01-01'});
+ for(const n of [1,2,3,4])s.plans.push({id:'p'+n,contractId:'c1',vendor:'V',title:'Roof - Instalment '+n+'/4',amount:25000,due:'2026-02-0'+n,cancelled:false});
+ changeEntry(s,'plan','p3');assert.deepEqual(s.plans.map(p=>p.amount),[25000,25000,25000]);
+ changeEntry(s,'contract','c1',{amount:120000});assert.deepEqual(s.plans.map(p=>p.amount),[25000,25000,25000]);
+ assert.throws(()=>changeEntry(s,'contract','c1',{amount:74999}),/lower than its scheduled instalments/);
+ changeEntry(s,'contract','c1',{amount:75000});assert.deepEqual(s.plans.map(p=>p.amount),[25000,25000,25000]);
+ const full=emptyState();full.contracts.push({id:'c2',vendor:'V',title:'Floor',amount:100000,scheduleComplete:true,date:'2026-01-01'});
+ for(const n of [1,2,3,4])full.plans.push({id:'q'+n,contractId:'c2',vendor:'V',title:'Floor - Instalment '+n+'/4',amount:25000,due:'2026-02-0'+n,cancelled:false});
+ changeEntry(full,'contract','c2',{amount:120000});assert.deepEqual(full.plans.map(p=>p.amount),[30000,30000,30000,30000]);
+});
+
+test('contract title edits treat replacement text literally',()=>{
+ const s=emptyState();s.contracts.push({id:'c1',vendor:'V',title:'Fee $&',amount:100,scheduleComplete:true,date:'2026-01-01'});
+ s.plans.push({id:'p1',contractId:'c1',vendor:'V',title:'Fee $& - Instalment 1/1',amount:100,due:'2026-02-01',cancelled:false});
+ changeEntry(s,'contract','c1',{notes:'only notes'});assert.equal(s.plans[0].title,'Fee $& - Instalment 1/1');
+ changeEntry(s,'contract','c1',{title:"Gate $`X"});assert.equal(s.plans[0].title,"Gate $`X - Instalment 1/1");
 });

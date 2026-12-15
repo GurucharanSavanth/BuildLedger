@@ -9,6 +9,6 @@ export function createPreviewServer(){return createServer(async(req,res)=>{try{
  const allowed=['index.html','styles.css','app.js','finance.js','hierarchy.js','cost-catalog.js','cost-analytics.js','archive.js','project-export.js','db.js','sw.js','manifest.webmanifest','assets/icon.svg'];
  if(!allowed.includes(name)&&!/^assets\/screenshot-[A-Za-z0-9_-]+\.png$/.test(name)){res.writeHead(404);res.end('Not found');return}
  const p=resolve(root,name);if(!p.startsWith(root+sep)){res.writeHead(403);res.end('Forbidden');return}
- const info=await stat(p);if(!info.isFile()){res.writeHead(404);res.end('Not found');return}const buf=await readFile(p);res.writeHead(200,{'Content-Type':types[extname(p)],'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Length':buf.length});res.end(req.method==='HEAD'?undefined:buf)
+ const info=await stat(p);if(!info.isFile()){res.writeHead(404);res.end('Not found');return}const buf=await readFile(p);res.writeHead(200,{'Content-Type':types[extname(p)],'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Length':buf.length});res.end(req.method==='HEAD'?undefined:buf)
  }catch{res.writeHead(404);res.end('Not found')}})}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))createPreviewServer().listen(port,'127.0.0.1',()=>console.log(`BuildLedger local preview: http://localhost:${port}`));

@@ -198,3 +198,8 @@ test('verified identical replay clears cached new originals without duplicate re
  const original=await reopened.readFile(id,a.id);assert.deepEqual(new Uint8Array(await original.blob.arrayBuffer()),bytes);
 }));
 
+test('publishing and listening share one channel so a tab never receives its own save',()=>fixture(async({db,a})=>{
+ const created=[];globalThis.BroadcastChannel=class{constructor(){created.push(this)}postMessage(){}};
+ await db.saveProject(a.id,{name:'Renamed',budget:12345,expectedRev:0});
+ assert.equal(created.length,1);assert.equal(db.syncChannel(),created[0]);
+}));

@@ -29,3 +29,7 @@ test('Payment linked to an engineer instalment rejects unrelated vendor',()=>{
  s.payments=[p];assert.throws(()=>checkState(s),/recipient differs/);
  p.vendor='Engineer A';assert.equal(checkState(s),true);
 });
+test('server rejects non-text record identifiers that SQLite would coerce into colliding keys',()=>{
+ for(const id of [1,2.5]){const s=emptyState();s.bills.push({id,vendor:'V',title:'t',total:5,date:'2026-01-01'});assert.throws(()=>checkState(s),/identifiers must be text/)}
+ const ok=emptyState();ok.bills.push({id:'bill-1',vendor:'V',title:'t',total:5,date:'2026-01-01'});assert.equal(checkState(ok),true);
+});

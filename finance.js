@@ -134,8 +134,9 @@ export function changeEntry(s,kind,id,patch=null){
   }
   if(kind==='contract'){
    const plans=s.plans.filter(p=>p.contractId===id);
-   if(plans.length&&record.amount!==before.amount){const amounts=proportional(record.amount,plans.map(p=>p.amount));plans.forEach((p,i)=>p.amount=amounts[i]);}
-   for(const p of plans){p.vendor=record.vendor;p.title=String(p.title).replace(before.title,record.title);for(const key of ['costHeadId','costSubheadId','costDetailId','costNature','work'])if(key in patch)p[key]=record[key];}
+   const scheduled=plans.reduce((total,p)=>add(total,p.amount),0);if(plans.length&&record.amount!==before.amount&&scheduled!==before.amount&&record.amount<scheduled)throw Error('Contract amount cannot be lower than its scheduled instalments. Edit or remove instalments first.');
+   if(plans.length&&record.amount!==before.amount&&scheduled===before.amount){const amounts=proportional(record.amount,plans.map(p=>p.amount));plans.forEach((p,i)=>p.amount=amounts[i]);}
+   for(const p of plans){p.vendor=record.vendor;p.title=String(p.title).replace(before.title,()=>record.title);for(const key of ['costHeadId','costSubheadId','costDetailId','costNature','work'])if(key in patch)p[key]=record[key];}
   }
  }else{
   const planIds=new Set(kind==='contract'?s.plans.filter(p=>p.contractId===id).map(p=>p.id):kind==='plan'?[id]:[]);

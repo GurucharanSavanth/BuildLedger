@@ -10,7 +10,7 @@ import * as analytics from '../cost-analytics.js';
 const source=(await readFile(new URL('../app.js',import.meta.url),'utf8')).split('\n').filter(line=>!line.startsWith('import ')).join('\n').replace(/start\(\);\s*$/,'');
 function harness(state=finance.emptyState()){
  const elements=new Map(),element=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',hidden:true,querySelector:()=>({focus(){}})});return elements.get(id)};
- const context=vm.createContext({...finance,...hierarchy,...catalog,...analytics,paise:finance.entryPaise,lineTotal:finance.entryLineTotal,structuredClone,fixture:state,document:{getElementById:element,activeElement:null},hasPendingWrite:()=>false,ownerAuthentication:()=>false,FormData:class{constructor(form){this.values=form.values}entries(){return Object.entries(this.values)}}});
+ const context=vm.createContext({...finance,...hierarchy,...catalog,...analytics,paise:finance.entryPaise,lineTotal:finance.entryLineTotal,structuredClone,fixture:state,document:{getElementById:element,activeElement:null},hasPendingWrite:()=>false,ownerAuthentication:()=>false,syncChannel:()=>new context.BroadcastChannel('buildledger-sync'),FormData:class{constructor(form){this.values=form.values}entries(){return Object.entries(this.values)}}});
  vm.runInContext(source,context);vm.runInContext('state=fixture',context);
  return {context,element,run:code=>vm.runInContext(code,context)};
 }

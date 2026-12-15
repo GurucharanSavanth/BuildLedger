@@ -17,10 +17,10 @@ const STATIC={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset
 // shortcut: track 255 failed-login IPs plus one shared overflow cooldown and 256 sessions; raise if legitimate use exceeds this.
 const MAX_AUTH_ENTRIES=256;
 const OVERFLOW_FAILURE_KEY='\0overflow';
-function cookies(req){return Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split('=').map(v=>decodeURIComponent(v||''))))}
+function cookies(req){const out={};for(const part of (req.headers.cookie||'').split(';')){const i=part.indexOf('=');if(i<1)continue;try{out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim())}catch{}}return out}
 function send(res,code,obj,headers={}){res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers});res.end(JSON.stringify(obj))}
 function streamBody(req,limit){return new Promise((resolve,reject)=>{let len=0,buffers=[];req.on('data',b=>{len+=b.length;if(len>limit){reject(failure(413,'Request is too large'));req.destroy();return}buffers.push(b)});req.on('end',()=>resolve(Buffer.concat(buffers)));req.on('error',reject)})}
-async function bodyJSON(req,limit=MAX_STATE_BYTES+2*1024*1024){const data=await streamBody(req,limit);let val;try{val=JSON.parse(data.toString('utf8'))}catch{throw failure(400,'Invalid JSON request')}return val}
+async function bodyJSON(req,limit=MAX_STATE_BYTES+2*1024*1024){const data=await streamBody(req,limit);let val;try{val=JSON.parse(data.toString('utf8'))}catch{throw failure(400,'Invalid JSON request')}return val??{}}
 function setBounded(map,key,value){map.delete(key);if(map.size>=MAX_AUTH_ENTRIES)map.delete(map.keys().next().value);map.set(key,value)}
 function normalizedIp(value){
  if(typeof value!=='string'||!isIP(value)||value.includes('%'))return null;
@@ -38,12 +38,12 @@ export function createHttpApp({store,password,secret,host='127.0.0.1',storeMode=
  if(authMode==='owner'&&(!secret||secret.length<32))throw Error('APP_COOKIE_SECRET must be at least 32 characters in owner mode');
  if(!Array.isArray(trustedProxyIps)||trustedProxyIps.some(ip=>!normalizedIp(ip)))throw Error('TRUSTED_PROXY_IPS must contain exact IPv4 or IPv6 addresses, not names or ranges');
  const trustedProxies=new Set(trustedProxyIps.map(normalizedIp));
- const sessions=new Map(),fails=new Map();
+ const sessions=new Map(),fails=new Map();let healthAt=0,healthReady=true;
  const hmac=s=>createHmac('sha256',secret).update(s).digest('hex');
  function loggedIn(req){if(authMode==='local')return true;const val=cookies(req).bl_session;if(!val)return false;const [id,signature]=val.split('.');if(!id||!signature||!authConstantCompare(signature,hmac(id)))return false;const sess=sessions.get(id);if(!sess||sess< Date.now())return false;return true}
  function originOK(req,secure){if(!['POST','PUT','PATCH','DELETE'].includes(req.method))return true;const origin=req.headers.origin;if(!origin)return true;try{const parsed=new URL(origin);return parsed.host===req.headers.host&&parsed.protocol===(secure?'https:':'http:')}catch{return false}}
  async function handle(req,res){try{
-  const u=new URL(req.url||'/',`http://${req.headers.host||'localhost'}`);let url=u.pathname;
+  let u;try{u=new URL(req.url||'/',`http://${req.headers.host||'localhost'}`)}catch{throw failure(400,'Invalid request')}let url=u.pathname;
   const secure=Boolean(req.socket.encrypted||(trustedProxies.has(normalizedIp(req.socket.remoteAddress))&&req.headers['x-forwarded-proto']==='https'));
   const healthProbe=url==='/api/v1/health'&&req.method==='GET';
   if(authMode==='owner'&&!healthProbe&&!secure&&!directLoopback(req))throw failure(403,'HTTPS is required for network access. Configure an HTTPS proxy with an exact TRUSTED_PROXY_IPS peer address.');
@@ -58,7 +58,7 @@ export function createHttpApp({store,password,secret,host='127.0.0.1',storeMode=
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; connect-src 'self'; base-uri 'self'; form-action 'self'");
   if(url.startsWith('/api/v1/')){
    if(!originOK(req,secure))throw failure(403,'Request was blocked by origin verification');
-   if(url==='/api/v1/health'&&req.method==='GET'){const ready=typeof store.health==='function'?await store.health():true;return send(res,ready?200:503,{ok:ready,mode:storeMode,database:ready?'ready':'unavailable',auth:authMode==='local'?'not_required':'required'})}
+   if(url==='/api/v1/health'&&req.method==='GET'){if(typeof store.health==='function'&&Date.now()-healthAt>=10000){healthReady=await store.health();healthAt=Date.now()}const ready=healthReady;return send(res,ready?200:503,{ok:ready,mode:storeMode,database:ready?'ready':'unavailable',auth:authMode==='local'?'not_required':'required'})}
    if(url==='/api/v1/session'&&req.method==='GET')return send(res,200,{authenticated:loggedIn(req),mode:storeMode,auth:authMode==='local'?'not_required':'required'});
    if(url==='/api/v1/login'&&req.method==='POST'){
     if(authMode==='local')throw failure(404,'No login is needed on this device');
@@ -111,7 +111,7 @@ export function createHttpApp({store,password,secret,host='127.0.0.1',storeMode=
   }
   if(req.method!=='GET'&&req.method!=='HEAD')throw failure(405,'Method not allowed');
   if(url==='/'||url==='')url='/index.html';const safe=path.resolve(ROOT,'.'+url);if(safe!==ROOT&&!safe.startsWith(ROOT+path.sep))throw failure(403,'Forbidden path');const ext=path.extname(safe),type=STATIC[ext];if(!type||!['/index.html','/styles.css','/finance.js','/hierarchy.js','/cost-catalog.js','/cost-analytics.js','/archive.js','/db.js','/app.js','/project-export.js','/sw.js','/manifest.webmanifest','/assets/icon.svg'].includes(url)&&!url.startsWith('/assets/screenshot-'))throw failure(404,'Not found');const st=await stat(safe).catch(()=>null);if(!st||!st.isFile())throw failure(404,'Not found');res.writeHead(200,{'Content-Type':type,'Cache-Control':url.endsWith('.html')?'no-store':'public, max-age=120'});if(req.method==='HEAD')res.end();else createReadStream(safe).pipe(res);
- }catch(err){if(!res.headersSent)send(res,err.status||500,{code:err.code||'ERROR',message:err.status?err.message:'Server operation failed'});else res.destroy(err);if(!err.status)console.error('SERVER ERROR',err)}}
+ }catch(err){if(!res.headersSent)send(res,err.status||500,{code:err.status?err.code||'ERROR':'ERROR',message:err.status?err.message:'Server operation failed'});else res.destroy(err);if(!err.status)console.error('SERVER ERROR',err)}}
  return http.createServer(handle);
 }
 export async function run(){

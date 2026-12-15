@@ -8,7 +8,8 @@ export async function logoutRemote(){const result=await api('/logout',{method:'P
 export async function loginRemote(password){return api('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})})}
 function request(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('Storage failed'))})}
 function wait(tx){return new Promise((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error||Error('Storage transaction aborted'));tx.onerror=()=>reject(tx.error||Error('Storage transaction failed'))})}
-function publish(change){try{new BroadcastChannel('buildledger-sync').postMessage(change)}catch{}}
+let syncPort;export function syncChannel(){return syncPort instanceof BroadcastChannel?syncPort:(syncPort=new BroadcastChannel('buildledger-sync'))}
+function publish(change){try{syncChannel().postMessage(change)}catch{}}
 function projectQuery(path,id){if(!id)throw Error('Choose a project first');return `${path}?projectId=${encodeURIComponent(id)}`}
 function projectOrder(a,b){return Number(Boolean(a.archived))-Number(Boolean(b.archived))||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)}
 function projectName(value){const name=String(value??'').trim();if(!name||name.length>160||/[\u0000-\u001f\u007f]/.test(name))throw Error('Enter a project name of 1 to 160 characters.');return name}
